@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 class WifiScanService : Service() {
 
@@ -25,6 +26,7 @@ class WifiScanService : Service() {
     private var wasVisible = false
     private val handler = Handler(Looper.getMainLooper())
     private var scanning = false
+    private var receiverRegistered = false
 
     private val scanReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -39,13 +41,22 @@ class WifiScanService : Service() {
         wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         createNotificationChannel()
-        registerReceiver(scanReceiver, IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         targetSsid = intent?.getStringExtra("ssid") ?: ""
         wasVisible = false
         scanning = true
+
+        if (!receiverRegistered) {
+            val filter = IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(scanReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(scanReceiver, filter)
+            }
+            receiverRegistered = true
+        }
 
         val notification = createForegroundNotification("Мониторинг: $targetSsid")
         startForeground(1, notification)
@@ -61,9 +72,9 @@ class WifiScanService : Service() {
                     try {
                         wifiManager.startScan()
                     } catch (e: Exception) {
-                        // ignore
+                        // ignore permission or other errors
                     }
-                    handler.postDelayed(this, 20000) // каждые 20 секунд
+                    handler.postDelayed(this, 25000)
                 }
             }
         }
@@ -72,7 +83,7 @@ class WifiScanService : Service() {
 
     private fun checkResults() {
         val results: List<ScanResult> = try {
-            wifiManager.scanResults
+            wifiManager.scanResults ?: emptyList()
         } catch (e: Exception) {
             emptyList()
         }
@@ -89,7 +100,10 @@ class WifiScanService : Service() {
 
     private fun sendAlertNotification() {
         val intent = Intent(this, MainActivity::class.java)
-        val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+        val pending = PendingIntent.getActivity(
+            this, 0, intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
 
         val notification = NotificationCompat.Builder(this, "wifi_alert_channel")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -105,7 +119,10 @@ class WifiScanService : Service() {
 
     private fun createForegroundNotification(text: String): Notification {
         val intent = Intent(this, MainActivity::class.java)
-        val pending = PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+        val pending = PendingIntent.getActivity(
+            this, 0, intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
 
         return NotificationCompat.Builder(this, "wifi_foreground_channel")
             .setSmallIcon(android.R.drawable.ic_menu_search)
@@ -136,9 +153,12 @@ class WifiScanService : Service() {
     override fun onDestroy() {
         scanning = false
         handler.removeCallbacksAndMessages(null)
-        try {
-            unregisterReceiver(scanReceiver)
-        } catch (e: Exception) {}
+        if (receiverRegistered) {
+            try {
+                unregisterReceiver(scanReceiver)
+            } catch (e: Exception) {}
+            receiverRegistered = false
+        }
         super.onDestroy()
     }
 
