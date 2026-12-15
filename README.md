@@ -1,2 +1,19 @@
-# wifi-scanner-notifier
-Android app that scans for a specific WiFi access point and sends a notification when it appears in range
+# WiFi Scanner Notifier
+
+Android-приложение на Kotlin, которое сканирует Wi-Fi сети и отправляет уведомление, когда указанная точка доступа появляется в зоне видимости.
+
+## Возможности
+- Ввод целевого SSID
+- Периодическое сканирование Wi-Fi
+- Уведомление при появлении сети
+- Foreground Service для работы в фоне (базовая версия)
+
+## Требования
+- Android 8.0+
+- Разрешения: Location, Wi-Fi, Notifications
+
+## Сборка
+Откройте проект в Android Studio и соберите APK.
+
+## Примечание
+На современных Android сканирование Wi-Fi ограничено по частоте. Для стабильной работы используйте Foreground Service.
